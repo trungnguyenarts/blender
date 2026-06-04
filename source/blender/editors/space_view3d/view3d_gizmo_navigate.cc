@@ -85,6 +85,7 @@ struct NavigateWidgetGroup {
       bool is_camera;
       eRegionView3D_ViewLock viewlock;
       char cameralock;
+      bool use_touchscreen_navigation;
     } rv3d;
   } state;
 };
@@ -286,6 +287,8 @@ static void WIDGETGROUP_navigate_draw_prepare(const bContext *C, wmGizmoGroup *g
   ARegion *region = CTX_wm_region(C);
   const RegionView3D *rv3d = static_cast<const RegionView3D *>(region->regiondata);
   const View3D *v3d = CTX_wm_view3d(C);
+  const bool use_touchscreen_navigation = USER_EXPERIMENTAL_TEST(&U, use_touchscreen_navigation) !=
+                                          0;
 
   for (int i = 0; i < 3; i++) {
     copy_v3_v3(navgroup->gz_array[GZ_INDEX_ROTATE]->matrix_offset[i], rv3d->viewmat[i]);
@@ -301,7 +304,8 @@ static void WIDGETGROUP_navigate_draw_prepare(const bContext *C, wmGizmoGroup *g
       (navgroup->state.rv3d.is_persp == rv3d->is_persp) &&
       (navgroup->state.rv3d.is_camera == (rv3d->persp == RV3D_CAMOB)) &&
       (navgroup->state.rv3d.cameralock == (v3d->flag2 & V3D_LOCK_CAMERA)) &&
-      (navgroup->state.rv3d.viewlock == RV3D_LOCK_FLAGS(rv3d)))
+      (navgroup->state.rv3d.viewlock == RV3D_LOCK_FLAGS(rv3d)) &&
+      (navgroup->state.rv3d.use_touchscreen_navigation == use_touchscreen_navigation))
   {
     return;
   }
@@ -311,6 +315,7 @@ static void WIDGETGROUP_navigate_draw_prepare(const bContext *C, wmGizmoGroup *g
   navgroup->state.rv3d.is_camera = (rv3d->persp == RV3D_CAMOB);
   navgroup->state.rv3d.viewlock = RV3D_LOCK_FLAGS(rv3d);
   navgroup->state.rv3d.cameralock = v3d->flag2 & V3D_LOCK_CAMERA;
+  navgroup->state.rv3d.use_touchscreen_navigation = use_touchscreen_navigation;
 
   const bool show_navigate = (U.uiflag & USER_SHOW_GIZMO_NAVIGATE) != 0;
   const bool show_rotate_gizmo = (U.mini_axis_type == USER_MINI_AXIS_TYPE_GIZMO &&
@@ -404,6 +409,17 @@ static void WIDGETGROUP_navigate_draw_prepare(const bContext *C, wmGizmoGroup *g
     gz = navgroup->gz_array[GZ_INDEX_TOUCHSCREEN];
     gz->matrix_basis[3][0] = roundf(co[0]);
     gz->matrix_basis[3][1] = roundf(co[1] - (icon_offset_mini * icon_mini_slot++));
+    SET_FLAG_FROM_TEST(gz->state, use_touchscreen_navigation, WM_GIZMO_STATE_SELECT);
+    if (use_touchscreen_navigation) {
+      ui::theme::get_color_3fv(TH_GIZMO_PRIMARY, gz->color);
+      gz->color[3] = 0.55f;
+      ui::theme::get_color_3fv(TH_GIZMO_HI, gz->color_hi);
+      gz->color_hi[3] = 0.75f;
+    }
+    else {
+      gz->color[3] = 0.0f;
+      gz->color_hi[3] = 0.0f;
+    }
     WM_gizmo_set_flag(gz, WM_GIZMO_HIDDEN, false);
 #endif
   }
