@@ -374,10 +374,11 @@ void WM_init(bContext *C, int argc, const char **argv)
 
 static bool wm_init_splash_show_on_startup_check()
 {
+#ifdef WIN32
+  return true;
+#else
   if (U.uiflag & USER_SPLASH_DISABLE) {
-#ifndef WIN32
     return false;
-#endif
   }
 
   bool use_splash = false;
@@ -394,6 +395,7 @@ static bool wm_init_splash_show_on_startup_check()
   }
 
   return use_splash;
+#endif
 }
 
 void WM_init_splash_on_startup(bContext *C)
