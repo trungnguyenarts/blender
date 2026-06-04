@@ -409,17 +409,8 @@ static void WIDGETGROUP_navigate_draw_prepare(const bContext *C, wmGizmoGroup *g
     gz = navgroup->gz_array[GZ_INDEX_TOUCHSCREEN];
     gz->matrix_basis[3][0] = roundf(co[0]);
     gz->matrix_basis[3][1] = roundf(co[1] - (icon_offset_mini * icon_mini_slot++));
-    SET_FLAG_FROM_TEST(gz->state, use_touchscreen_navigation, WM_GIZMO_STATE_SELECT);
-    if (use_touchscreen_navigation) {
-      ui::theme::get_color_3fv(TH_GIZMO_PRIMARY, gz->color);
-      gz->color[3] = 0.55f;
-      ui::theme::get_color_3fv(TH_GIZMO_HI, gz->color_hi);
-      gz->color_hi[3] = 0.75f;
-    }
-    else {
-      gz->color[3] = 0.0f;
-      gz->color_hi[3] = 0.0f;
-    }
+    RNA_enum_set(
+        gz->ptr, "icon", use_touchscreen_navigation ? ICON_GESTURE_ROTATE : ICON_GESTURE_PAN);
     WM_gizmo_set_flag(gz, WM_GIZMO_HIDDEN, false);
 #endif
   }

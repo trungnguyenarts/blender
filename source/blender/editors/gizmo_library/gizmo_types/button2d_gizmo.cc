@@ -361,8 +361,7 @@ static void gizmo_button2d_draw_select(const bContext *C, wmGizmo *gz, int selec
 
 static void gizmo_button2d_draw(const bContext *C, wmGizmo *gz)
 {
-  const bool is_highlight = (gz->state & (WM_GIZMO_STATE_HIGHLIGHT | WM_GIZMO_STATE_SELECT)) !=
-                            0;
+  const bool is_highlight = (gz->state & WM_GIZMO_STATE_HIGHLIGHT) != 0;
 
   GPU_blend(GPU_BLEND_ALPHA);
   button2d_draw_intern(C, gz, false, is_highlight);
