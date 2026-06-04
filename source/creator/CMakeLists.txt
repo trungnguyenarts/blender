@@ -1573,23 +1573,27 @@ elseif(WIN32)
     ALL
   )
 
-  windows_install_shared_manifest(
-    FILES ${LIBDIR}/meshoptimizer/bin/meshoptimizer.dll
-    RELEASE
-  )
-  windows_install_shared_manifest(
-    FILES ${LIBDIR}/meshoptimizer/bin/meshoptimizer_d.dll
-    DEBUG
-  )
+  if(WITH_MESHOPTIMIZER)
+    windows_install_shared_manifest(
+      FILES ${LIBDIR}/meshoptimizer/bin/meshoptimizer.dll
+      RELEASE
+    )
+    windows_install_shared_manifest(
+      FILES ${LIBDIR}/meshoptimizer/bin/meshoptimizer_d.dll
+      DEBUG
+    )
+  endif()
 
-  windows_install_shared_manifest(
-    FILES ${LIBDIR}/draco/bin/draco.dll
-    RELEASE
-  )
-  windows_install_shared_manifest(
-    FILES ${LIBDIR}/draco/bin/draco_d.dll
-    DEBUG
-  )
+  if(WITH_DRACO)
+    windows_install_shared_manifest(
+      FILES ${LIBDIR}/draco/bin/draco.dll
+      RELEASE
+    )
+    windows_install_shared_manifest(
+      FILES ${LIBDIR}/draco/bin/draco_d.dll
+      DEBUG
+    )
+  endif()
 
   windows_install_shared_manifest(
     FILES
@@ -1597,10 +1601,12 @@ elseif(WIN32)
     ALL
   )
 
-  windows_install_shared_manifest(
-    FILES ${LIBDIR}/sdl/bin/SDL3.dll
-    ALL
-  )
+  if(WITH_SDL OR WITH_SDL_AUDIO OR WITH_GHOST_SDL)
+    windows_install_shared_manifest(
+      FILES ${LIBDIR}/sdl/bin/SDL3.dll
+      ALL
+    )
+  endif()
 
   if(WITH_SYSTEM_AUDASPACE)
     install(
