@@ -53,6 +53,7 @@ class GHOST_TouchWin32 {
     int finger_count = 0;
     POINT centroid = {};
     float finger_distance = 0.0f;
+    float finger_angle = 0.0f;
   };
 
   bool pointerInfoFromWParam(WPARAM wParam, POINTER_INFO &r_pointer_info) const;
@@ -80,5 +81,5 @@ class GHOST_TouchWin32 {
   int gesture_baseline_fingers_ = 0;
   POINT gesture_baseline_centroid_ = {};
   float gesture_baseline_distance_ = 0.0f;
+  float gesture_baseline_angle_ = 0.0f;
 };
-

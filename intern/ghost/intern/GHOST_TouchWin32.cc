@@ -9,7 +9,9 @@
 #include "GHOST_TouchWin32.hh"
 
 #include <cmath>
+#include <iterator>
 #include <memory>
+#include <utility>
 
 #include "GHOST_EventButton.hh"
 #include "GHOST_EventCursor.hh"
@@ -24,13 +26,17 @@ constexpr int TOUCH_TAP_DISTANCE_THRESHOLD_PX_SQ = TOUCH_TAP_DISTANCE_THRESHOLD_
                                                    TOUCH_TAP_DISTANCE_THRESHOLD_PX;
 constexpr uint64_t TOUCH_TAP_TIME_THRESHOLD_MS = 220;
 constexpr float TOUCH_PINCH_SCALE_FACTOR = 125.0f;
+constexpr float TOUCH_ROTATION_FULL_TURN = 6.28318530717958647692f;
+constexpr float TOUCH_ROTATION_SCALE_FACTOR = 1000.0f;
 
 }  // namespace
 
 GHOST_TouchWin32::GHOST_TouchWin32(GHOST_SystemWin32 &system) : system_(system) {}
 
-bool GHOST_TouchWin32::processPointerEvent(
-    UINT type, GHOST_WindowWin32 *window, WPARAM wParam, LPARAM /*lParam*/)
+bool GHOST_TouchWin32::processPointerEvent(UINT type,
+                                           GHOST_WindowWin32 *window,
+                                           WPARAM wParam,
+                                           LPARAM /*lParam*/)
 {
   POINTER_INFO pointer_info;
   if (!pointerInfoFromWParam(wParam, pointer_info)) {
@@ -124,7 +130,8 @@ void GHOST_TouchWin32::processPointerUpdate(GHOST_WindowWin32 *window,
   }
 
   contact.screen_pos = pointer_info.ptPixelLocation;
-  if (distanceSquared(contact.screen_pos, contact.down_screen_pos) > TOUCH_TAP_DISTANCE_THRESHOLD_PX_SQ)
+  if (distanceSquared(contact.screen_pos, contact.down_screen_pos) >
+      TOUCH_TAP_DISTANCE_THRESHOLD_PX_SQ)
   {
     contact.moved = true;
   }
@@ -136,7 +143,8 @@ void GHOST_TouchWin32::processPointerUpdate(GHOST_WindowWin32 *window,
   emitGestureEvents(window, pointerTimeMs(pointer_info));
 }
 
-void GHOST_TouchWin32::processPointerUp(GHOST_WindowWin32 *window, const POINTER_INFO &pointer_info)
+void GHOST_TouchWin32::processPointerUp(GHOST_WindowWin32 *window,
+                                        const POINTER_INFO &pointer_info)
 {
   auto contact_it = contacts_.find(pointer_info.pointerId);
   if (contact_it == contacts_.end()) {
@@ -183,8 +191,12 @@ void GHOST_TouchWin32::synthesizeTap(GHOST_WindowWin32 *window,
                                      const POINT &screen_pos,
                                      uint64_t time_ms)
 {
-  system_.pushEvent(std::make_unique<GHOST_EventCursor>(
-      time_ms, GHOST_kEventCursorMove, window, screen_pos.x, screen_pos.y, GHOST_TABLET_DATA_NONE));
+  system_.pushEvent(std::make_unique<GHOST_EventCursor>(time_ms,
+                                                        GHOST_kEventCursorMove,
+                                                        window,
+                                                        screen_pos.x,
+                                                        screen_pos.y,
+                                                        GHOST_TABLET_DATA_NONE));
   system_.pushEvent(std::make_unique<GHOST_EventButton>(
       time_ms, GHOST_kEventButtonDown, window, GHOST_kButtonMaskLeft, GHOST_TABLET_DATA_NONE));
   system_.pushEvent(std::make_unique<GHOST_EventButton>(
@@ -210,13 +222,18 @@ GHOST_TouchWin32::TouchFrame GHOST_TouchWin32::frameFromContacts() const
   frame.centroid.y = int(sum_y / frame.finger_count);
 
   if (frame.finger_count == 2) {
-    auto item_it = contacts_.begin();
-    const POINT p0 = item_it->second.screen_pos;
-    ++item_it;
-    const POINT p1 = item_it->second.screen_pos;
+    auto first_it = contacts_.begin();
+    auto second_it = std::next(first_it);
+    if (second_it->first < first_it->first) {
+      std::swap(first_it, second_it);
+    }
+
+    const POINT p0 = first_it->second.screen_pos;
+    const POINT p1 = second_it->second.screen_pos;
     const float dx = float(p1.x - p0.x);
     const float dy = float(p1.y - p0.y);
     frame.finger_distance = std::sqrt((dx * dx) + (dy * dy));
+    frame.finger_angle = std::atan2(dy, dx);
   }
 
   return frame;
@@ -228,6 +245,7 @@ void GHOST_TouchWin32::resetGestureBaseline()
   gesture_baseline_fingers_ = 0;
   gesture_baseline_centroid_ = {};
   gesture_baseline_distance_ = 0.0f;
+  gesture_baseline_angle_ = 0.0f;
 }
 
 void GHOST_TouchWin32::setGestureBaseline(const TouchFrame &frame)
@@ -236,6 +254,7 @@ void GHOST_TouchWin32::setGestureBaseline(const TouchFrame &frame)
   gesture_baseline_fingers_ = frame.finger_count;
   gesture_baseline_centroid_ = frame.centroid;
   gesture_baseline_distance_ = frame.finger_distance;
+  gesture_baseline_angle_ = frame.finger_angle;
 }
 
 void GHOST_TouchWin32::emitGestureEvents(GHOST_WindowWin32 *window, uint64_t time_ms)
@@ -290,6 +309,22 @@ void GHOST_TouchWin32::emitGestureEvents(GHOST_WindowWin32 *window, uint64_t tim
                                                               frame.centroid.x,
                                                               frame.centroid.y,
                                                               zoom_delta,
+                                                              0,
+                                                              false,
+                                                              GHOST_kTrackpadSourceTouchscreen,
+                                                              frame.finger_count));
+    }
+
+    const float angle_delta = std::remainder(frame.finger_angle - gesture_baseline_angle_,
+                                             TOUCH_ROTATION_FULL_TURN);
+    const int rotation_delta = int(std::lround(angle_delta * TOUCH_ROTATION_SCALE_FACTOR));
+    if (rotation_delta != 0) {
+      system_.pushEvent(std::make_unique<GHOST_EventTrackpad>(time_ms,
+                                                              window,
+                                                              GHOST_kTrackpadEventRotate,
+                                                              frame.centroid.x,
+                                                              frame.centroid.y,
+                                                              rotation_delta,
                                                               0,
                                                               false,
                                                               GHOST_kTrackpadSourceTouchscreen,

@@ -60,11 +60,8 @@ static void view_roll_angle(ARegion *region,
   }
 }
 
-static void viewroll_apply(ViewOpsData *vod, int x, int y)
+static void viewroll_apply_angle(ViewOpsData *vod, const float angle)
 {
-  const float current_position[2] = {float(x), float(y)};
-  float angle = BLI_dial_angle(vod->init.dial, current_position);
-
   if (angle != 0.0f) {
     view_roll_angle(
         vod->region, vod->rv3d->viewquat, vod->init.quat, vod->init.mousevec, angle, false);
@@ -82,6 +79,12 @@ static void viewroll_apply(ViewOpsData *vod, int x, int y)
   ED_view3d_camera_lock_sync(vod->depsgraph, vod->v3d, vod->rv3d);
 
   ED_region_tag_redraw(vod->region);
+}
+
+static void viewroll_apply(ViewOpsData *vod, int x, int y)
+{
+  const float current_position[2] = {float(x), float(y)};
+  viewroll_apply_angle(vod, BLI_dial_angle(vod->init.dial, current_position));
 }
 
 static wmOperatorStatus viewroll_modal(bContext *C, wmOperator *op, const wmEvent *event)
@@ -235,8 +238,20 @@ static wmOperatorStatus viewroll_exec(bContext *C, wmOperator *op)
 static wmOperatorStatus viewroll_invoke(bContext *C, wmOperator *op, const wmEvent *event)
 {
   ViewOpsData *vod;
+  const bool use_touchscreen = RNA_boolean_get(op->ptr, "use_touchscreen");
+  const bool is_touchscreen = (event->flag & WM_EVENT_SOURCE_TOUCHSCREEN) != 0;
+  const bool is_two_finger = (event->flag & WM_EVENT_MULTITOUCH_TWO_FINGERS) != 0;
 
-  bool use_angle = RNA_enum_get(op->ptr, "type") != 0;
+  if (use_touchscreen) {
+    if (!is_touchscreen || !is_two_finger || event->type != MOUSEROTATE) {
+      return OPERATOR_PASS_THROUGH;
+    }
+  }
+  else if (is_touchscreen) {
+    return OPERATOR_PASS_THROUGH;
+  }
+
+  const bool use_angle = RNA_enum_get(op->ptr, "type") != 0;
 
   if (use_angle || RNA_struct_property_is_set(op->ptr, "angle")) {
     viewroll_exec(C, op);
@@ -272,6 +287,17 @@ static wmOperatorStatus viewroll_invoke(bContext *C, wmOperator *op, const wmEve
     /* overwrite the mouse vector with the view direction */
     normalize_v3_v3(vod->init.mousevec, vod->rv3d->viewinv[2]);
     negate_v3(vod->init.mousevec);
+
+    if (use_touchscreen) {
+      constexpr float TOUCH_ROTATION_SCALE_FACTOR = 1000.0f;
+      const float angle = float(event->xy[0] - event->prev_xy[0]) / TOUCH_ROTATION_SCALE_FACTOR;
+      viewroll_apply_angle(vod, angle);
+      ED_view3d_camera_lock_autokey(vod->v3d, vod->rv3d, C, true, false);
+
+      viewops_data_free(C, static_cast<ViewOpsData *>(op->customdata));
+      op->customdata = nullptr;
+      return OPERATOR_FINISHED;
+    }
 
     if (event->type == MOUSEROTATE) {
       vod->init.event_xy[0] = vod->prev.event_xy[0] = event->xy[0];
@@ -319,6 +345,12 @@ void VIEW3D_OT_view_roll(wmOperatorType *ot)
                       "Roll Angle Source",
                       "How roll angle is calculated");
   RNA_def_property_flag(prop, PROP_SKIP_SAVE);
+  prop = RNA_def_boolean(ot->srna,
+                         "use_touchscreen",
+                         false,
+                         "Use Touchscreen",
+                         "Use this keymap item only for touchscreen two-finger roll");
+  RNA_def_property_flag(prop, PROP_SKIP_SAVE | PROP_HIDDEN);
 }
 
 /** \} */

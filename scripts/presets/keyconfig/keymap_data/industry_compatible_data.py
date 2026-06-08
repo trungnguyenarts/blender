@@ -703,6 +703,8 @@ def km_view3d(params):
              {"properties": [("use_touchscreen", True)]}),
             ("view3d.rotate", {"type": 'TRACKPADPAN', "value": 'ANY'},
              {"properties": [("use_touchscreen", True)]}),
+            ("view3d.view_roll", {"type": 'MOUSEROTATE', "value": 'ANY'},
+             {"properties": [("use_touchscreen", True)]}),
         )),
         ("view3d.rotate", {"type": 'TRACKPADPAN', "value": 'ANY'}, None),
         ("view3d.rotate", {"type": 'MOUSEROTATE', "value": 'ANY'}, None),
