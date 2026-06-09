@@ -1132,6 +1132,13 @@ SessionParams BlenderSync::get_session_params(blender::RenderEngine &b_engine,
   }
   else {
     params.use_auto_tile = false;
+
+    if (get_boolean(cscene, "use_preview_denoising") &&
+        get_enum(cscene, "preview_denoiser", DENOISER_NUM, DENOISER_NONE) == DENOISER_DLSS)
+    {
+      /* Disable resolution divider with DLSS */
+      params.use_resolution_divider = false;
+    }
   }
 
   return params;
@@ -1148,6 +1155,16 @@ DenoiseParams BlenderSync::get_denoise_params(blender::Scene &b_scene,
     DENOISER_INPUT_RGB_ALBEDO_NORMAL = 3,
 
     DENOISER_INPUT_NUM,
+  };
+
+  enum DenoiserDLSSQuality {
+    DENOISER_DLSS_MODE_DLAA = 0,
+    DENOISER_DLSS_MODE_QUALITY = 1,
+    DENOISER_DLSS_MODE_BALANCED = 2,
+    DENOISER_DLSS_MODE_PERF = 3,
+    DENOISER_DLSS_MODE_ULTRA_PERF = 4,
+
+    DENOISER_DLSS_MODE_NUM,
   };
 
   DenoiseParams denoising;
@@ -1199,6 +1216,48 @@ DenoiseParams BlenderSync::get_denoise_params(blender::Scene &b_scene,
       if (denoising.type == DENOISER_NONE) {
         denoising.use = false;
       }
+    }
+
+    if (denoising.type == DENOISER_DLSS) {
+      /* Disable denoising when DLSS is not supported. */
+      if (!Denoiser::is_device_supported(denoising.type, denoise_device_info)) {
+        denoising.use = false;
+      }
+
+      denoising.start_sample = 0;
+
+      switch ((DenoiserDLSSQuality)get_enum(cscene,
+                                            "preview_denoising_upscale_quality",
+                                            DENOISER_DLSS_MODE_NUM,
+                                            DENOISER_DLSS_MODE_BALANCED))
+      {
+        case DENOISER_DLSS_MODE_DLAA:
+          denoising.quality = DENOISER_QUALITY_HIGH;
+          denoising.upscale_factor = 1.0f;
+          break;
+        case DENOISER_DLSS_MODE_QUALITY:
+          denoising.quality = DENOISER_QUALITY_HIGH;
+          denoising.upscale_factor = 1.0f / 0.66666667f;
+          break;
+        default:
+        case DENOISER_DLSS_MODE_BALANCED:
+          denoising.quality = DENOISER_QUALITY_BALANCED;
+          denoising.upscale_factor = 1.0f / 0.58f;
+          break;
+        case DENOISER_DLSS_MODE_PERF:
+          denoising.quality = DENOISER_QUALITY_FAST;
+          denoising.upscale_factor = 2.0f;
+          break;
+        case DENOISER_DLSS_MODE_ULTRA_PERF:
+          denoising.quality = DENOISER_QUALITY_FAST;
+          denoising.upscale_factor = 3.0f;
+          break;
+      }
+
+      denoising.passes = DENOISER_PASS_ALBEDO | DENOISER_PASS_SPECULAR_ALBEDO |
+                         DENOISER_PASS_NORMAL | DENOISER_PASS_ROUGHNESS | DENOISER_PASS_DEPTH |
+                         DENOISER_PASS_MOTION;
+      return denoising;
     }
   }
 
