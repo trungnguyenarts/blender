@@ -4,7 +4,6 @@
  * SPDX-License-Identifier: Apache-2.0 */
 
 #ifdef WITH_OPTIX
-
 #  include "device/optix/device_impl.h"
 #  include "device/optix/queue.h"
 

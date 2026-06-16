@@ -2043,6 +2043,19 @@ if(WIN32)
       ALL
     )
   endif()
+  if(WITH_DLSS)
+    if(NOT DLSS_SDK_ROOT)
+      set(DLSS_SDK_ROOT "C:/blender-git/DLSS")
+    endif()
+    file(TO_CMAKE_PATH "${DLSS_SDK_ROOT}" DLSS_SDK_ROOT_CLEAN)
+    install(
+      FILES
+        "${DLSS_SDK_ROOT_CLEAN}/lib/Windows_x86_64/rel/nvngx_dlss.dll"
+        "${DLSS_SDK_ROOT_CLEAN}/lib/Windows_x86_64/rel/nvngx_dlssd.dll"
+        "${DLSS_SDK_ROOT_CLEAN}/lib/Windows_x86_64/rel/nvngx_dlssg.dll"
+      DESTINATION "."
+    )
+  endif()
 endif()
 
 # `vcpkg` substitutes our libraries with theirs, which will cause issues when you run

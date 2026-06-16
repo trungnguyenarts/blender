@@ -6,6 +6,8 @@ set(INC
   ../../..
 )
 
+include_directories(SYSTEM "${OPTIX_INCLUDE_DIR}")
+
 set(INC_SYS
 
 )
