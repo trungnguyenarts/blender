@@ -43,6 +43,7 @@ set(SRC
   view3d_navigate.cc
   view3d_navigate_fly.cc
   view3d_navigate_smoothview.cc
+  view3d_navigate_touchscreen.cc
   view3d_navigate_view_all.cc
   view3d_navigate_view_axis.cc
   view3d_navigate_view_camera.cc

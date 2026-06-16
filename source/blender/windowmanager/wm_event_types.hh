@@ -97,6 +97,9 @@ enum wmEventType : int16_t {
   TABLET_STYLUS = 0x001a, /* 26 */
   TABLET_ERASER = 0x001b, /* 27 */
 
+  /** Native touchscreen three-finger double-tap gesture. */
+  THREEFINGERTAP = 0x001c, /* 28 */
+
 /* *** Start of keyboard codes. *** */
 
 /* Minimum keyboard value (inclusive). */

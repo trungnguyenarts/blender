@@ -65,6 +65,8 @@ class GHOST_TouchWin32 {
 
   bool shouldSynthesizeTap(const TouchContact &contact, uint64_t time_ms) const;
   void synthesizeTap(GHOST_WindowWin32 *window, const POINT &screen_pos, uint64_t time_ms);
+  bool shouldSynthesizeThreeFingerTap(uint64_t time_ms) const;
+  void synthesizeThreeFingerTap(GHOST_WindowWin32 *window, const POINT &screen_pos, uint64_t time_ms);
 
   TouchFrame frameFromContacts() const;
   void resetGestureBaseline();
@@ -77,6 +79,11 @@ class GHOST_TouchWin32 {
   std::unordered_map<UINT32, TouchContact> contacts_;
 
   bool sequence_had_multitouch_ = false;
+  bool sequence_moved_ = false;
+  int sequence_max_fingers_ = 0;
+  uint64_t sequence_start_time_ms_ = 0;
+  uint64_t last_three_finger_tap_time_ms_ = 0;
+  POINT last_three_finger_tap_pos_ = {};
   bool gesture_baseline_valid_ = false;
   int gesture_baseline_fingers_ = 0;
   POINT gesture_baseline_centroid_ = {};

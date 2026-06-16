@@ -376,9 +376,10 @@ static wmOperatorStatus viewrotate_invoke(bContext *C, wmOperator *op, const wmE
   const bool use_touchscreen = RNA_boolean_get(op->ptr, "use_touchscreen");
   const bool is_touchscreen = (event->flag & WM_EVENT_SOURCE_TOUCHSCREEN) != 0;
   const bool is_two_finger = (event->flag & WM_EVENT_MULTITOUCH_TWO_FINGERS) != 0;
+  const bool is_three_finger = (event->flag & WM_EVENT_MULTITOUCH_THREE_FINGERS) != 0;
 
   if (use_touchscreen) {
-    if (!is_touchscreen || is_two_finger) {
+    if (!is_touchscreen || is_two_finger || is_three_finger) {
       return OPERATOR_PASS_THROUGH;
     }
   }

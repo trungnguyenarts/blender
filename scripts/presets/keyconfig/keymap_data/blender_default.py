@@ -1647,6 +1647,8 @@ def km_view3d(params):
         # Navigation.
         ("view3d.rotate", {"type": 'MOUSEROTATE', "value": 'ANY'}, None),
         *(() if not params.use_touchscreen_navigation else (
+            ("view3d.touchscreen_focal_length", {"type": 'TRACKPADPAN', "value": 'ANY'}, None),
+            ("view3d.touchscreen_persportho", {"type": 'THREEFINGERTAP', "value": 'ANY'}, None),
             ("view3d.move", {"type": 'TRACKPADPAN', "value": 'ANY'},
              {"properties": [("use_touchscreen", True)]}),
             ("view3d.rotate", {"type": 'TRACKPADPAN', "value": 'ANY'},

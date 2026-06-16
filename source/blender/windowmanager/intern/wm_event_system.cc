@@ -5909,7 +5909,11 @@ static wmEvent *wm_event_add_trackpad(wmWindow *win, const wmEvent *event, int d
   /* Ignore in between trackpad events for performance, we only need high accuracy
    * for painting with mouse moves, for navigation using the accumulated value is ok. */
   const wmEvent *event_last = static_cast<wmEvent *>(win->runtime->event_queue.last);
-  if (event_last && event_last->type == event->type) {
+  constexpr eWM_EventFlag multitouch_mask = eWM_EventFlag(WM_EVENT_MULTITOUCH_TWO_FINGERS |
+                                                          WM_EVENT_MULTITOUCH_THREE_FINGERS);
+  if (event_last && event_last->type == event->type &&
+      ((event_last->flag & multitouch_mask) == (event->flag & multitouch_mask)))
+  {
     deltax += event_last->xy[0] - event_last->prev_xy[0];
     deltay += event_last->xy[1] - event_last->prev_xy[1];
 
@@ -6167,6 +6171,9 @@ void wm_event_add_ghostevent(wmWindowManager *wm,
         case GHOST_kTrackpadEventSmartMagnify:
           event.type = MOUSESMARTZOOM;
           break;
+        case GHOST_kTrackpadEventThreeFingerTap:
+          event.type = THREEFINGERTAP;
+          break;
         case GHOST_kTrackpadEventRotate:
           event.type = MOUSEROTATE;
           break;
@@ -6179,7 +6186,7 @@ void wm_event_add_ghostevent(wmWindowManager *wm,
       copy_v2_v2_int(event.xy, &pd->x);
       wm_cursor_position_from_ghost_screen_coords(win, &event.xy[0], &event.xy[1]);
       copy_v2_v2_int(event_state->xy, event.xy);
-      event.val = KM_NOTHING;
+      event.val = (event.type == THREEFINGERTAP) ? KM_PRESS : KM_NOTHING;
 
       /* The direction is inverted from the device due to system preferences. */
       if (pd->isDirectionInverted) {
@@ -6189,7 +6196,10 @@ void wm_event_add_ghostevent(wmWindowManager *wm,
       if (pd->source == GHOST_kTrackpadSourceTouchscreen) {
         event.flag |= WM_EVENT_SOURCE_TOUCHSCREEN;
       }
-      if (pd->numFingers >= 2) {
+      if (pd->numFingers >= 3) {
+        event.flag |= WM_EVENT_MULTITOUCH_THREE_FINGERS;
+      }
+      else if (pd->numFingers == 2) {
         event.flag |= WM_EVENT_MULTITOUCH_TWO_FINGERS;
       }
 

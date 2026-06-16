@@ -8,6 +8,7 @@
 
 #include "GHOST_TouchWin32.hh"
 
+#include <algorithm>
 #include <cmath>
 #include <iterator>
 #include <memory>
@@ -25,6 +26,12 @@ constexpr int TOUCH_TAP_DISTANCE_THRESHOLD_PX = 10;
 constexpr int TOUCH_TAP_DISTANCE_THRESHOLD_PX_SQ = TOUCH_TAP_DISTANCE_THRESHOLD_PX *
                                                    TOUCH_TAP_DISTANCE_THRESHOLD_PX;
 constexpr uint64_t TOUCH_TAP_TIME_THRESHOLD_MS = 220;
+constexpr uint64_t TOUCH_THREE_FINGER_TAP_TIME_THRESHOLD_MS = 260;
+constexpr uint64_t TOUCH_THREE_FINGER_DOUBLE_TAP_THRESHOLD_MS = 350;
+constexpr int TOUCH_THREE_FINGER_DOUBLE_TAP_DISTANCE_THRESHOLD_PX = 80;
+constexpr int TOUCH_THREE_FINGER_DOUBLE_TAP_DISTANCE_THRESHOLD_PX_SQ =
+    TOUCH_THREE_FINGER_DOUBLE_TAP_DISTANCE_THRESHOLD_PX *
+    TOUCH_THREE_FINGER_DOUBLE_TAP_DISTANCE_THRESHOLD_PX;
 constexpr float TOUCH_PINCH_SCALE_FACTOR = 125.0f;
 constexpr float TOUCH_ROTATION_FULL_TURN = 6.28318530717958647692f;
 constexpr float TOUCH_ROTATION_SCALE_FACTOR = 1000.0f;
@@ -79,6 +86,11 @@ void GHOST_TouchWin32::reset()
 {
   contacts_.clear();
   sequence_had_multitouch_ = false;
+  sequence_moved_ = false;
+  sequence_max_fingers_ = 0;
+  sequence_start_time_ms_ = 0;
+  last_three_finger_tap_time_ms_ = 0;
+  last_three_finger_tap_pos_ = {};
   resetGestureBaseline();
 }
 
@@ -105,6 +117,9 @@ void GHOST_TouchWin32::processPointerDown(GHOST_WindowWin32 * /*window*/,
 {
   if (contacts_.empty()) {
     sequence_had_multitouch_ = false;
+    sequence_moved_ = false;
+    sequence_max_fingers_ = 0;
+    sequence_start_time_ms_ = pointerTimeMs(pointer_info);
   }
 
   TouchContact &contact = contacts_[pointer_info.pointerId];
@@ -116,6 +131,7 @@ void GHOST_TouchWin32::processPointerDown(GHOST_WindowWin32 * /*window*/,
   if (contacts_.size() > 1) {
     sequence_had_multitouch_ = true;
   }
+  sequence_max_fingers_ = std::max(sequence_max_fingers_, int(contacts_.size()));
 
   resetGestureBaseline();
 }
@@ -134,11 +150,13 @@ void GHOST_TouchWin32::processPointerUpdate(GHOST_WindowWin32 *window,
       TOUCH_TAP_DISTANCE_THRESHOLD_PX_SQ)
   {
     contact.moved = true;
+    sequence_moved_ = true;
   }
 
   if (contacts_.size() > 1) {
     sequence_had_multitouch_ = true;
   }
+  sequence_max_fingers_ = std::max(sequence_max_fingers_, int(contacts_.size()));
 
   emitGestureEvents(window, pointerTimeMs(pointer_info));
 }
@@ -156,11 +174,18 @@ void GHOST_TouchWin32::processPointerUp(GHOST_WindowWin32 *window,
       TOUCH_TAP_DISTANCE_THRESHOLD_PX_SQ)
   {
     contact_it->second.moved = true;
+    sequence_moved_ = true;
   }
 
+  const uint64_t time_ms = pointerTimeMs(pointer_info);
+  sequence_max_fingers_ = std::max(sequence_max_fingers_, int(contacts_.size()));
   const bool allow_tap = !sequence_had_multitouch_ && (contacts_.size() == 1) &&
                          !(pointer_info.pointerFlags & POINTER_FLAG_CANCELED) &&
-                         shouldSynthesizeTap(contact_it->second, pointerTimeMs(pointer_info));
+                         shouldSynthesizeTap(contact_it->second, time_ms);
+  const bool allow_three_finger_tap = (contacts_.size() == 1) &&
+                                      (sequence_max_fingers_ == 3) &&
+                                      !(pointer_info.pointerFlags & POINTER_FLAG_CANCELED) &&
+                                      shouldSynthesizeThreeFingerTap(time_ms);
 
   const POINT up_screen_pos = contact_it->second.screen_pos;
   contacts_.erase(contact_it);
@@ -168,10 +193,16 @@ void GHOST_TouchWin32::processPointerUp(GHOST_WindowWin32 *window,
   resetGestureBaseline();
   if (contacts_.empty()) {
     sequence_had_multitouch_ = false;
+    sequence_moved_ = false;
+    sequence_max_fingers_ = 0;
+    sequence_start_time_ms_ = 0;
   }
 
   if (allow_tap) {
-    synthesizeTap(window, up_screen_pos, pointerTimeMs(pointer_info));
+    synthesizeTap(window, up_screen_pos, time_ms);
+  }
+  else if (allow_three_finger_tap) {
+    synthesizeThreeFingerTap(window, up_screen_pos, time_ms);
   }
 }
 
@@ -185,6 +216,17 @@ bool GHOST_TouchWin32::shouldSynthesizeTap(const TouchContact &contact, uint64_t
   }
   return distanceSquared(contact.screen_pos, contact.down_screen_pos) <=
          TOUCH_TAP_DISTANCE_THRESHOLD_PX_SQ;
+}
+
+bool GHOST_TouchWin32::shouldSynthesizeThreeFingerTap(uint64_t time_ms) const
+{
+  if (sequence_moved_) {
+    return false;
+  }
+  if (sequence_start_time_ms_ == 0) {
+    return false;
+  }
+  return (time_ms - sequence_start_time_ms_) <= TOUCH_THREE_FINGER_TAP_TIME_THRESHOLD_MS;
 }
 
 void GHOST_TouchWin32::synthesizeTap(GHOST_WindowWin32 *window,
@@ -201,6 +243,37 @@ void GHOST_TouchWin32::synthesizeTap(GHOST_WindowWin32 *window,
       time_ms, GHOST_kEventButtonDown, window, GHOST_kButtonMaskLeft, GHOST_TABLET_DATA_NONE));
   system_.pushEvent(std::make_unique<GHOST_EventButton>(
       time_ms, GHOST_kEventButtonUp, window, GHOST_kButtonMaskLeft, GHOST_TABLET_DATA_NONE));
+}
+
+void GHOST_TouchWin32::synthesizeThreeFingerTap(GHOST_WindowWin32 *window,
+                                                const POINT &screen_pos,
+                                                uint64_t time_ms)
+{
+  const bool is_double_tap =
+      (last_three_finger_tap_time_ms_ != 0) &&
+      ((time_ms - last_three_finger_tap_time_ms_) <=
+       TOUCH_THREE_FINGER_DOUBLE_TAP_THRESHOLD_MS) &&
+      (distanceSquared(screen_pos, last_three_finger_tap_pos_) <=
+       TOUCH_THREE_FINGER_DOUBLE_TAP_DISTANCE_THRESHOLD_PX_SQ);
+
+  if (is_double_tap) {
+    last_three_finger_tap_time_ms_ = 0;
+    last_three_finger_tap_pos_ = {};
+    system_.pushEvent(std::make_unique<GHOST_EventTrackpad>(time_ms,
+                                                            window,
+                                                            GHOST_kTrackpadEventThreeFingerTap,
+                                                            screen_pos.x,
+                                                            screen_pos.y,
+                                                            0,
+                                                            0,
+                                                            false,
+                                                            GHOST_kTrackpadSourceTouchscreen,
+                                                            3));
+    return;
+  }
+
+  last_three_finger_tap_time_ms_ = time_ms;
+  last_three_finger_tap_pos_ = screen_pos;
 }
 
 GHOST_TouchWin32::TouchFrame GHOST_TouchWin32::frameFromContacts() const
@@ -260,7 +333,7 @@ void GHOST_TouchWin32::setGestureBaseline(const TouchFrame &frame)
 void GHOST_TouchWin32::emitGestureEvents(GHOST_WindowWin32 *window, uint64_t time_ms)
 {
   const TouchFrame frame = frameFromContacts();
-  if (frame.finger_count != 1 && frame.finger_count != 2) {
+  if (frame.finger_count != 1 && frame.finger_count != 2 && frame.finger_count != 3) {
     resetGestureBaseline();
     return;
   }
